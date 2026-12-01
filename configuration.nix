@@ -6,7 +6,7 @@
   ...
 }:
 {
-  boot.loader.systemd-boot.configurationLimit = 10;
+  boot.loader.systemd-boot.configurationLimit = 5;
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   networking.networkmanager.enable = true;
@@ -15,21 +15,24 @@
     "nix-command"
     "flakes"
   ];
+  # Weekly cleanup: keep only the last 5 system generations, then garbage-collect the store
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+  };
+  systemd.services.nix-gc.preStart = ''
+    ${config.nix.package}/bin/nix-env --profile /nix/var/nix/profiles/system --delete-generations +5
+  '';
+  # Hard-link identical files in the store to save space
+  nix.settings.auto-optimise-store = true;
   system.stateVersion = "26.05";
+  # Put ~/.local/bin on PATH (personal scripts symlinked from ~/src, e.g. scrcpy-hotspot)
+  environment.localBinInPath = true;
   programs.nix-ld.enable = true;
 
   programs.direnv = {
     enable = true;
     nix-direnv.enable = true;
-  };
-
-  # Evolution mail/calendar client for Microsoft 365. evolution-ews provides
-  # the "Exchange Web Services" and "Microsoft 365" (Graph API) account types;
-  # it must be registered as a plugin so evolution-data-server can load it.
-  # OAuth tokens are stored in gnome-keyring (enabled by the COSMIC module).
-  programs.evolution = {
-    enable = true;
-    plugins = [ pkgs.evolution-ews ];
   };
 
   # Toolbox's generated CLI scripts use a `#!/bin/bash` shebang, but NixOS
@@ -110,22 +113,28 @@
       "docker"
     ];
     packages = with pkgs; [
-      onlyoffice-desktopeditors
-      pkgs-brave.brave
-      claude-code
-      vscode
-      git
-      unzip
-      nodejs_24
-      github-desktop
-      fsearch
-      flyctl
-      gh
-      bun
-      sqlite
-      zip
-      zoom-us
-      dotnet-sdk_10
+      onlyoffice-desktopeditors # Office suite for Word/Excel/PowerPoint documents
+      pkgs-brave.brave # Web browser
+      claude-code # Claude Code AI coding assistant CLI
+      vscode # Code editor
+      git # Version control
+      scrcpy # Mirror and control an Android phone's screen from the desktop
+      android-tools # adb/fastboot, used by scrcpy to connect to the phone
+      nmap # scrcpy-hotspot uses it to find the phone's Wireless debugging port
+      unzip # Extract .zip archives
+      nodejs_24 # JavaScript runtime + npm for web projects
+      github-desktop # GUI Git client for GitHub
+      fsearch # Fast file-name search GUI (like "Everything" on Windows)
+      flyctl # CLI for deploying apps to Fly.io
+      fastfetch # Prints system info in the terminal
+      gh # GitHub CLI (PRs, issues, auth)
+      bun # Fast JavaScript runtime/bundler/package manager
+      sqlite # SQLite CLI for inspecting local databases
+      baobab # GNOME Disk Usage Analyzer
+      zip # Create .zip archives
+      zoom-us # Video meetings
+      dotnet-sdk_10 # .NET 10 SDK for C# development
+      # JetBrains IDE for .NET/C#.
       # Pinned to JetBrains' newer 2026.2.x patch: nixpkgs is stuck on 2026.2.4 (NixOS/nixpkgs#590447).
       # Remove once nixpkgs ships a newer Rider.
       (jetbrains.rider.overrideAttrs (old: {
@@ -137,30 +146,28 @@
         # The CVE is in the bundled .NET runtime, which nixpkgs replaces with its own (10.0.15)
         meta = old.meta // { knownVulnerabilities = [ ]; };
       }))
-      jetbrains.webstorm
-      kdePackages.kdenlive
-      gcc
-      gnumake
-      python3
-      enlightenment.terminology
-      pkg-config
-      docker
-      docker-compose
-      openssl
-      wl-clipboard
-      #prisma_6
-      #nemo
-      git-lfs
-      jdk8
-      jq
-      fzf
-      zoxide
-      copyq
-      nixd
-      nixfmt
-      statix
-      deadnix
-      nh
+      jetbrains.webstorm # JetBrains IDE for JavaScript/TypeScript
+      kdePackages.kdenlive # Video editor
+      gcc # SYSTEM: C/C++ compiler for building native modules (npm node-gyp, Python packages)
+      gnumake # SYSTEM: `make`, used by native builds alongside gcc
+      python3 # Python interpreter for scripts
+      enlightenment.terminology # Terminal emulator
+      pkg-config # SYSTEM: locates C libraries/headers for native builds
+      docker # Docker CLI (daemon itself comes from virtualisation.docker)
+      docker-compose # Run multi-container setups from docker-compose.yml
+      openssl # SYSTEM: crypto library + `openssl` CLI for certs/keys and native builds
+      wl-clipboard # SYSTEM: wl-copy/wl-paste, Wayland clipboard access for CLI tools
+      git-lfs # Git Large File Storage for repos with big binary files
+      jdk8 # Java 8 JDK for older Java projects/tools
+      jq # Query and format JSON in the terminal
+      fzf # Fuzzy finder (Ctrl+R history search, file picking)
+      zoxide # Smarter `cd` that jumps to frequently used directories
+      copyq # Clipboard history manager (Super+V, see service below)
+      nixd # Nix language server for editor completion/diagnostics
+      nixfmt # Formatter for .nix files
+      statix # Linter for Nix anti-patterns
+      deadnix # Finds unused code in .nix files
+      nh # Nicer wrapper for nixos-rebuild and garbage collection
     ];
   };
 
